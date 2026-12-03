@@ -71,14 +71,37 @@ local function missingReagents()
   return list
 end
 
+local function merchantItemId(index)
+  if GetMerchantItemID then
+    local ok, id = pcall(GetMerchantItemID, index)
+    if ok and ns.Number(id) then return id end
+  end
+  local ok, link = pcall(GetMerchantItemLink, index)
+  link = ok and ns.Text(link)
+  return link and tonumber(string.match(link, "item:(%d+)")) or nil
+end
+
 local function merchantIndex(item)
   local count = GetMerchantNumItems and GetMerchantNumItems() or 0
   for i = 1, count do
-    local link = GetMerchantItemLink(i)
-    local id = link and tonumber(string.match(link, "item:(%d+)"))
-    if id == item then return i end
+    if merchantItemId(i) == item then return i end
   end
   return nil
+end
+
+local function merchantPrice(index)
+  if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+    local ok, info = pcall(C_MerchantFrame.GetItemInfo, index)
+    if ok and type(info) == "table" then
+      local price, stack = ns.Number(info.price) or 0, ns.Number(info.stackCount) or 1
+      return price / math.max(1, stack)
+    end
+  end
+  if GetMerchantItemInfo then
+    local ok, _, _, price, stack = pcall(GetMerchantItemInfo, index)
+    if ok then return (ns.Number(price) or 0) / math.max(1, ns.Number(stack) or 1) end
+  end
+  return 0
 end
 
 local function buildRestock()
@@ -120,8 +143,7 @@ local function showRestock()
       restock.lines[i] = fs
     end
     local index = merchantIndex(entry.reagent.item)
-    local price = index and select(3, GetMerchantItemInfo(index)) or 0
-    cost = cost + (ns.Number(price) or 0) * entry.want
+    cost = cost + (index and merchantPrice(index) or 0) * entry.want
     fs:SetText(string.format("%s  %s %s", Theme.Colorize("+" .. entry.want, C.accent),
       ns.ItemName(entry.reagent.item) or entry.reagent.name, Theme.Colorize("(" .. entry.have .. ")", C.faint)))
     fs:Show()

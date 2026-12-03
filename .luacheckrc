@@ -39,5 +39,5 @@ read_globals = {
   "MerchantFrame", "PlaySound", "RAID_CLASS_COLORS", "SOUNDKIT", "SendChatMessage", "TradeFrameRecipientNameText",
   "UIFrameFadeIn", "UIFrameFadeOut", "UIParent", "UninviteUnit", "UnitFactionGroup", "UnitIsGroupLeader",
   "UnitLevel", "UnitName", "UnitPower", "UnitPowerMax", "UnitTokenFromGUID", "BuyMerchantItem", "date",
-  "geterrorhandler", "issecretvalue", "time", "unpack", "WOW_PROJECT_CAMELOT", "WOW_PROJECT_ID", "Minimap", "GetCursorPosition",
+  "geterrorhandler", "issecretvalue", "time", "unpack", "WOW_PROJECT_CAMELOT", "WOW_PROJECT_ID", "Minimap", "GetCursorPosition", "C_MerchantFrame", "GetMerchantItemID",
 }
