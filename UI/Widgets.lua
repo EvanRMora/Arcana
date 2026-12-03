@@ -117,7 +117,8 @@ end
 
 function W.Slider(parent, label, min, max, step, get, set, format)
   local f = CreateFrame("Frame", nil, parent)
-  f:SetSize(260, 34)
+  f:SetHeight(34)
+  f:SetPoint("RIGHT", parent, "RIGHT")
   local text = Theme.Text(f, 12, C.text)
   text:SetPoint("TOPLEFT")
   local value = Theme.Text(f, 12, C.dim)
