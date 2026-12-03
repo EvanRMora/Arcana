@@ -1,0 +1,8 @@
+<Bindings>
+  <Binding name="CLICK ArcanaNextButton:LeftButton" header="ARCANA" category="ADDONS"/>
+  <Binding name="ARCANA_NEXTCUSTOMER" category="ADDONS">Arcana.NextCustomer()</Binding>
+  <Binding name="ARCANA_POSTAD" category="ADDONS">Arcana.PostAd()</Binding>
+  <Binding name="ARCANA_HELPER" category="ADDONS">Arcana.ToggleHelper()</Binding>
+  <Binding name="ARCANA_MAIN" category="ADDONS">Arcana.ToggleMain()</Binding>
+  <Binding name="ARCANA_SHOP" category="ADDONS">Arcana.ToggleShop()</Binding>
+</Bindings>

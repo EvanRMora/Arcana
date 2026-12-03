@@ -1,0 +1,39 @@
+## Interface: 16001
+## Title: Arcana
+## Notes: Mage companion for WoW: Forever. Finds customers in chat, walks each sale through one button, tracks earnings. /arcana
+## Version: @project-version@
+## Author: Evan Mora
+## X-License: MIT
+## X-Website: https://github.com/EvanRMora/Arcana
+## X-Curse-Project-ID: 0
+## SavedVariables: ArcanaDB
+## IconTexture: Interface\Icons\Spell_Arcane_PortalDalaran
+## OptionalDeps: LibDataBroker-1.1, LibDBIcon-1.0
+
+Locales\enUS.lua
+
+Domain\Data.lua
+Domain\Parser.lua
+Domain\Money.lua
+Domain\Templates.lua
+Domain\Ledger.lua
+Domain\Flow.lua
+
+Core\Init.lua
+Core\Api.lua
+
+Features\Spells.lua
+Features\Session.lua
+Features\Customers.lua
+Features\Service.lua
+
+UI\Theme.lua
+UI\Secure.lua
+UI\Widgets.lua
+UI\Helper.lua
+UI\Main.lua
+UI\Queue.lua
+UI\Services.lua
+UI\Earnings.lua
+UI\Settings.lua
+UI\Toolkit.lua

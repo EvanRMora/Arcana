@@ -1,0 +1,10 @@
+package-as: Arcana
+
+enable-nolib-creation: no
+
+ignore:
+  - tests
+  - RESEARCH.md
+  - CURSEFORGE.md
+  - .luacheckrc
+  - .github
