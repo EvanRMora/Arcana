@@ -45,3 +45,7 @@ L.help_messages = "Write several lines and one is picked at random. Fields: {nam
   .. "{portalPrice} {supplyPrice} {goods} {paid} {missing} {zone}. Clear the box to restore the default."
 L.help_keywords = "Words are added to the built-in lists, separated by spaces or commas. The built-in lists "
   .. "already cover port, portal, tp, water, food, wtb, lf, need, city names, abbreviations and common misspellings."
+L.step_busy = "Busy, queue on hold"
+L.help_options = "Arcana finds portal, water and food buyers in chat and walks each sale through one button. "
+  .. "Every invite, cast, trade and public post still happens on your click or key press. "
+  .. "Feature toggles live in the main window under Settings > Features."

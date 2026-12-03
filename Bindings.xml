@@ -5,4 +5,5 @@
   <Binding name="ARCANA_HELPER" category="ADDONS">Arcana.ToggleHelper()</Binding>
   <Binding name="ARCANA_MAIN" category="ADDONS">Arcana.ToggleMain()</Binding>
   <Binding name="ARCANA_SHOP" category="ADDONS">Arcana.ToggleShop()</Binding>
+  <Binding name="ARCANA_BUSY" category="ADDONS">Arcana.ToggleBusy()</Binding>
 </Bindings>

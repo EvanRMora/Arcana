@@ -70,6 +70,46 @@ function Customers.Active()
   return active
 end
 
+local busy = false
+
+function Customers.Busy()
+  return busy and ns.Feature("busy")
+end
+
+function Customers.SetBusy(on)
+  busy = on and true or false
+  ns.Fire("ARCANA_BUSY", busy)
+  ns.Changed()
+end
+
+local batch
+
+function Customers.Batch()
+  return batch
+end
+
+function Customers.StartBatch(dest, members)
+  if batch then ns.Flow.BatchDisband(batch) end
+  batch = ns.Flow.NewBatch(dest, members, 4)
+  batch.all = {}
+  for i, c in ipairs(batch.members) do batch.all[i] = c end
+  if batch.members[1] then Customers.SetActive(batch.members[1]) end
+  ns.Fire("ARCANA_BATCH", batch)
+  ns.Changed()
+  return batch
+end
+
+function Customers.EndBatch()
+  if not batch then return end
+  local all = batch.all or batch.members
+  ns.Flow.BatchDisband(batch)
+  batch = nil
+  for _, c in ipairs(all) do
+    if c.status == "done" or c.thanked then Customers.Remove(c) end
+  end
+  ns.Changed()
+end
+
 function Customers.SetActive(customer)
   active = customer
   ns.Fire("ARCANA_ACTIVE", customer)
@@ -151,6 +191,7 @@ function Customers.Add(name, request, info)
     return nil, "cooldown"
   end
   if #list >= (ns.settings.maxQueue or 30) then return nil, "full" end
+  if not info.manual and ns.SyncClaimed and ns.SyncClaimed(key) then return nil, "claimed" end
   local customer = Flow.New(short, request, now)
   customer.fullName = name
   customer.text = info.text
@@ -162,7 +203,8 @@ function Customers.Add(name, request, info)
   list[#list + 1] = customer
   byKey[key] = customer
   lastAdded[key] = now
-  if not active then active = customer end
+  ns.ledger:Seen(short, ns.Now(), info.class)
+  if not Customers.Active() and not Customers.Busy() then active = customer end
   ns.Fire("ARCANA_ADDED", customer)
   ns.Changed()
   return customer, "added"
@@ -269,4 +311,9 @@ end
 ns.On("ARCANA_LOADED", function()
   Customers.RebuildParser()
   C_Timer.NewTicker(15, expire)
+end)
+
+ns.On("ARCANA_FEATURE", function(key, on)
+  if key == "busy" and not on and busy then Customers.SetBusy(false) end
+  if key == "batch" and not on then Customers.EndBatch() end
 end)

@@ -1,46 +1,60 @@
 # Arcana
 
-A mage companion addon for World of Warcraft: Forever. It finds people asking for portals, water and food in chat, puts them in a queue, and walks each sale through one button: whisper, invite, cast the portal, trade, thank. It also tracks what you earn and carries the everyday mage tools.
+A mage companion addon for World of Warcraft: Forever.
 
-It has not been tested in the live game client. The parser, the customer state machine, the earnings math and a full load of the addon against a mocked WoW API are tested headless in CI. Please report anything that breaks in game.
+Arcana watches chat for people who want a portal, water or food, puts them in a queue, and gives you one Helper window per customer. One button walks the sale: whisper, invite, cast the portal, open the trade, record the tip, thank. It also tracks what you earn and keeps the everyday mage spells and reagents in one place.
+
+Not yet tested in the live game client. The chat parser, the sale steps, the earnings math and a full load against a mocked game API are tested headless. Please report anything that breaks in game.
 
 ## Install
 
-Download the zip from the Releases page and unzip it into `World of Warcraft/_forever_/Interface/AddOns`, so the path ends in `AddOns/Arcana/Arcana.toc`. Restart the game or type `/reload`.
+Download the zip from the Releases page and unzip it into `World of Warcraft/_forever_/Interface/AddOns`, so you end up with `AddOns/Arcana/Arcana.toc`. Restart the game (a full restart, so the new icon loads) or type `/reload`.
+
+## What it does
+
+- Customer finder for Trade, General, LookingForGroup, say, yell and whispers. Knows city names, abbreviations and common typos, water and food ranks and stack counts. Skips other sellers, group posts and cities no mage can port to.
+- Helper window for the current customer with whisper, invite, cast, trade and thank steps on one button or key.
+- Earnings by session, day, week and all time, with tips, top tippers and gold per hour.
+- Portal and conjure console, prices per service and per city, and a minimum price for food and water.
+- Reagent restock prompt at vendors and a drink reminder after combat.
+
+## Features you can switch
+
+All of these are in the main window under Settings > Features.
+
+| Feature | Default | What it does |
+|---|---|---|
+| Customers tab | on | Buyer history: class, times served, what they bought, total and average tip, last seen, a note. Sort, search, block and unblock. |
+| Options entry | on | Arcana page under Esc > Options > AddOns with buttons for the Helper, the main window and Settings. |
+| Earnings export | on | CSV copy box on the Earnings tab for the chosen range. |
+| Queue position replies | off | Whispers a new buyer their place in line and a rough wait, once per buyer. |
+| Price replies | off | Answers "how much", "price", "cost" style whispers with your price list. |
+| Busy mode | off | A Helper button and a key that hold the queue and whisper new buyers a brb message once. |
+| Group portals | on | When two or more buyers want the same city, offers one batch: invite them all, cast once, trade each. |
+| Mage sync | off | Tells other Arcana users in your guild or group which buyer you took, so they drop them. |
+| Message log | on | The last 300 customer whispers and chat lines, filterable by customer. |
+| Mana reminders | on | Evocation ready, mana gem ready and missing gem alerts while the shop is open. |
+
+Automatic whispers go out at most one per second and never to the same person twice within the repeat time (5 minutes by default). Every invite, cast, trade and public post still needs your click or key press.
 
 ## Slash commands
 
-- `/arcana` show or hide the helper window (`/arc` works too)
-- `/arcana main`, `queue`, `services`, `earnings`, `settings` open the main window on that tab
+`/arc` works anywhere `/arcana` does.
+
+- `/arcana` show or hide the Helper window
+- `/arcana main`, `queue`, `customers`, `services`, `earnings`, `log`, `settings` open the main window on that tab
 - `/arcana open`, `/arcana close` start or stop listening to chat
+- `/arcana busy` toggle busy mode
+- `/arcana options` open the Esc > Options page
 - `/arcana price portal 40s`, `price water 25s`, `price food 25s`
 - `/arcana add Name [destination]` queue someone by hand
 - `/arcana block Name`, `/arcana unblock Name`
-- `/arcana compact` toggle the compact helper
+- `/arcana compact` toggle the compact Helper
 - `/arcana stats` earnings in chat
 - `/arcana minimap` show or hide the minimap button
 - `/arcana reset` reset window positions
 
-Key bindings are under Key Bindings > AddOns > Arcana: Next action, Next customer, Post ad, and window toggles.
-
-## Features
-
-- Helper window built around one customer at a time. The card shows who they are, what they asked for, the chat line, where they are, how long ago, what they owe and what they paid. One big Next action button steps through whisper, invite, cast the portal, open or fill the trade, thank and remove, done. Smaller buttons let you skip or repeat a step. Bind Next action to a key and the whole sale runs on one key.
-- Status follows game events: joining the group, the portal cast, the trade money and its completion, declined invites, leaving the group.
-- Customer finder reading Trade, General, LookingForGroup, say, yell, whispers and optionally guild. It knows city names, abbreviations (SW, IF, Darn, Org, UC, TB, Dal) and common misspellings, "UC > OG" style routes, water and food ranks and stack counts. It skips sellers, other mages advertising, LFG posts, potions and general chatter.
-- Queue tab with name, request, destination, where they are, status and age, plus whisper, invite and remove buttons per row. Shift-click remove to block. A cooldown stops the same person from being re-added, and stale requests drop off.
-- Extra keywords and ignore phrases are configurable.
-- Trade helper that fills water and food stacks from your bags at the rank the buyer can use, shows what they offered, records the payment and tip, and whispers a short payment. You still click Accept.
-- Ads with your destinations and prices filled in, or your own lines, posted only from the Post ad button or its key, with a minimum gap between posts.
-- Services tab with secure buttons for every known portal and teleport, highest conjure ranks, mana gem, Arcane Intellect, Arcane Brilliance, Slow Fall and Remove Lesser Curse, prices per service, reagent counts and conjured stock.
-- Earnings by session, today, 7 days and all time: total, tips, customers, average tip, gold per hour, a 14 day bar chart, sales by service and destination, top tippers. Repeat customers show their history on the card.
-- Reagent restock at vendors (Rune of Teleportation, Rune of Portals, Arcane Powder, Light Feather) with one Buy all click, a water and food stack splitter, and a drink reminder after combat.
-- Editable whisper and ad templates with a live preview.
-- Minimap button and a LibDataBroker launcher when LDB is installed. Scale, opacity and lock for both windows.
-
-## What you still do yourself
-
-The game does not let addons cast spells, accept trades, post in public channels, invite or remove people without a real click or key press. Every one of those happens on your click or your key. Secure buttons cannot change during combat, so portal button updates wait until combat ends.
+Key bindings are under Key Bindings > AddOns > Arcana: Next action, Next customer, Post ad, Busy mode and window toggles.
 
 ## License
 

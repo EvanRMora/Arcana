@@ -46,7 +46,7 @@ end
 function UI.Register(name, label, build)
   local tab = CreateFrame("Button", nil, main.tabbar)
   tab:SetSize(86, 26)
-  tab:SetPoint("LEFT", 8 + (#main.tabOrder) * 88, 0)
+  tab:SetPoint("LEFT", 12 + (#main.tabOrder) * 88, 0)
   tab.label = Theme.Text(tab, 12, C.dim)
   tab.label:SetPoint("CENTER")
   tab.label:SetText(label)
@@ -58,8 +58,17 @@ function UI.Register(name, label, build)
   tab.line:SetHeight(2)
   tab.line:Hide()
   tab:SetScript("OnClick", function() UI.Select(name) end)
-  tab:SetScript("OnEnter", function(self) self.label:SetTextColor(unpack(C.text)) end)
-  tab:SetScript("OnLeave", function(self) if current ~= name then self.label:SetTextColor(unpack(C.dim)) end end)
+  tab.hover = Theme.Fill(tab, C.rowHover)
+  tab.hover:SetAlpha(0.5)
+  tab.hover:Hide()
+  tab:SetScript("OnEnter", function(self)
+    self.label:SetTextColor(unpack(C.text))
+    if current ~= name then self.hover:Show() end
+  end)
+  tab:SetScript("OnLeave", function(self)
+    self.hover:Hide()
+    if current ~= name then self.label:SetTextColor(unpack(C.dim)) end
+  end)
   tabs[name] = tab
   main.tabOrder[#main.tabOrder + 1] = name
   local page = CreateFrame("Frame", nil, main)
@@ -87,10 +96,13 @@ function UI.Build()
   main.tabbar = tabbar
   main.status = Theme.Text(main.bar, 11, C.dim)
   main.status:SetPoint("RIGHT", main.close, "LEFT", -10, 0)
+  main.status:SetPoint("LEFT", main.title, "RIGHT", 20, 0)
   main.status:SetJustifyH("RIGHT")
   UI.Register("queue", L["Queue"], ns.Pages.Queue)
+  UI.Register("customers", L["Customers"], ns.Pages.Customers)
   UI.Register("services", L["Services"], ns.Pages.Services)
   UI.Register("earnings", L["Earnings"], ns.Pages.Earnings)
+  UI.Register("log", L["Log"], ns.Pages.Log)
   UI.Register("settings", L["Settings"], ns.Pages.Settings)
   main:SetScript("OnShow", function() UI.Select(current or "queue") end)
   main:RestorePosition()
@@ -103,6 +115,14 @@ function UI.ApplyLook()
   ns.Secure.Run("main-scale", function() main:SetScale(s.scale or 1) end)
   main.bg:SetAlpha(s.alpha or 1)
   main.locked = s.locked
+end
+
+function UI.Page(name)
+  return pages[name]
+end
+
+function UI.Main()
+  return main
 end
 
 function UI.Toggle(page)
@@ -134,6 +154,8 @@ ns.On("ARCANA_READY", function()
   ns.Toolkit.Build()
   if ns.settings.helper.shown then ns.Helper.SetShown(true) end
   C_Timer.NewTicker(1, function()
-    if main and main:IsShown() and (current == "queue" or current == "earnings") then UI.Refresh() end
+    if main and main:IsShown() and (current == "queue" or current == "earnings" or current == "customers") then
+      UI.Refresh()
+    end
   end)
 end)

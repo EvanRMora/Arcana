@@ -34,7 +34,8 @@ Data.CITIES = {
   {
     key = "darnassus", name = "Darnassus", short = "Darn", faction = "Alliance",
     teleport = 3565, portal = 11419,
-    words = { "darnassus", "darnasus", "darnassis", "darnasis", "darnas", "darna", "darn", "dar" },
+    words = { "darnassus", "darnasus", "darnassis", "darnasis", "darnas", "darna", "darn", "dar", "teldrassil",
+      "teldrasil" },
   },
   {
     key = "orgrimmar", name = "Orgrimmar", short = "Org", faction = "Horde",
@@ -55,7 +56,7 @@ Data.CITIES = {
   {
     key = "dalaran", name = "Dalaran", short = "Dal", faction = "Both",
     teleport = 1297659,
-    words = { "dalaran", "dalaren", "dalarn", "dala", "dal" },
+    words = { "dalaran", "dalaren", "dalarn", "dala", "dal", "dall", "dalla" },
   },
 }
 

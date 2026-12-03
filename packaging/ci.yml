@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.1.5"
+
+      - uses: leafo/gh-actions-luarocks@v6
+
+      - name: Install luacheck
+        run: luarocks install luacheck
+
+      - name: Luacheck
+        run: |
+          WOW_FLAVOR=forever luacheck .
+          WOW_FLAVOR=classic_era luacheck .
+
+      - name: Parser, ledger and flow tests
+        run: lua tests/run.lua .
+
+      - name: Load test
+        run: |
+          lua tests/load.lua . --flavor=forever
+          lua tests/load.lua . --flavor=classic_era
+          lua tests/methods.lua .

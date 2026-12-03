@@ -1,24 +1,32 @@
-# Publishing on CurseForge
+# Publishing Arcana
 
-## Turn on the release workflow
+## Turn on the workflows
 
-The workflow lives at `packaging/release.yml` because the token used to create this repo could not write to `.github/workflows`. Move it once from your own machine:
+The CI and release workflows live in `packaging/` because the token used for this repo cannot write to `.github/workflows`. Move them once from your own machine:
 
+    mkdir -p .github/workflows
+    git mv packaging/ci.yml .github/workflows/ci.yml
     git mv packaging/release.yml .github/workflows/release.yml
-    git commit -m "Enable the release workflow."
+    git commit -m "Enable the CI and release workflows."
     git push
 
 ## CurseForge
 
-The release workflow builds the zip with the BigWigs packager on every `v*` tag and attaches it to a GitHub Release. It also uploads to CurseForge once both of these exist:
+Creating the project and the token is free. Nothing here costs money.
 
-1. A CurseForge project. Create it at https://authors.curseforge.com (World of Warcraft, Addons), name it Arcana, and note the numeric Project ID shown on the project page.
-2. An API token. Create one at https://authors.curseforge.com/account/api-tokens.
+1. Sign in at https://authors.curseforge.com with your CurseForge account (or create one; it is free).
+2. Open https://authors.curseforge.com/#/projects/create/choose-game, pick World of Warcraft, class Addons, and fill in name (Arcana), summary, description, license (MIT), main category and a logo. The logo is `arcana-icon-256.png` from the design kit.
+3. Open the new project and copy the numeric Project ID from the About Project box on its page.
+4. In `Arcana.toc`, set `## X-Curse-Project-ID:` to that number. Commit and push.
+5. Go to https://authors.curseforge.com/account/api-tokens, create a token named something like `arcana-github`, and copy it. It is shown once.
+6. In the GitHub repo, open Settings > Secrets and variables > Actions > New repository secret. Name it `CF_API_KEY` and paste the token.
+7. In the same Settings area, open Actions > General > Workflow permissions and choose Read and write permissions. The packager needs it to create the GitHub Release.
+8. Tag and push a release with an annotated tag, for example:
 
-Then:
+        git tag -a v0.2.1 -m "v0.2.1"
+        git push origin v0.2.1
 
-1. In `Arcana.toc`, replace `## X-Curse-Project-ID: 0` with the real ID.
-2. In the GitHub repo, go to Settings > Secrets and variables > Actions and add a secret named `CF_API_KEY` with the token.
-3. Commit, push, and push a new tag (for example `v0.1.1`). The workflow uploads the same zip to CurseForge for the Forever game version (the packager reads Interface 16001 from the TOC).
+9. Watch the Release workflow under the Actions tab. It runs the tests, builds `Arcana-<tag>-forever.zip`, attaches it to a GitHub Release, and uploads it to CurseForge for the Forever game version.
+10. The first file puts the project into CurseForge moderation. It goes public once a moderator approves it.
 
-While the ID is 0 or the secret is missing, the packager skips CurseForge and only makes the GitHub Release.
+While the project id is 0 or the secret is missing, the workflow still makes the GitHub Release and skips CurseForge.

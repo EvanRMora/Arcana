@@ -13,6 +13,9 @@ load("Domain/Money.lua")
 load("Domain/Templates.lua")
 load("Domain/Ledger.lua")
 load("Domain/Flow.lua")
+load("Domain/Throttle.lua")
+load("Domain/Replies.lua")
+load("Domain/Sync.lua")
 
 local passed, failed = 0, 0
 local failures = {}
@@ -158,6 +161,46 @@ end
 run(CASES, { channel = "Trade" }, "chat")
 run(WHISPERS, { whisper = true }, "whisper")
 
+local function corpus(name)
+  local chunk, err = loadfile(root .. "/tests/corpus/" .. name)
+  if not chunk then error(err) end
+  return chunk()
+end
+
+local function score(list, context)
+  local tp, fp, fn, exact = 0, 0, 0, 0
+  for _, case in ipairs(list) do
+    local result = ns.Parser.Classify(case[1], context)
+    local want = case[2]
+    if want and result then tp = tp + 1 end
+    if not want and result then fp = fp + 1 end
+    if want and not result then fn = fn + 1 end
+    local ok = (want == nil and result == nil) or (want ~= nil and result ~= nil and result.kind == want)
+    if ok and want then
+      for key, value in pairs(case[3] or {}) do
+        if result[key] ~= value then ok = false end
+      end
+    end
+    if ok then exact = exact + 1 end
+  end
+  return tp, fp, fn, exact
+end
+
+local CORPUS = {
+  { "corpus.lua", { channel = "Trade" }, "corpus chat" },
+  { "corpus_whispers.lua", { whisper = true }, "corpus whisper" },
+  { "heldout.lua", { channel = "Trade" }, "heldout" },
+}
+for _, set in ipairs(CORPUS) do
+  local list = corpus(set[1])
+  run(list, set[2], set[3])
+  local tp, fp, fn, exact = score(list, set[2])
+  local precision = tp + fp > 0 and tp / (tp + fp) or 1
+  local recall = tp + fn > 0 and tp / (tp + fn) or 1
+  print(string.format("%s: %d lines, precision %.3f, recall %.3f, exact %d", set[3], #list, precision, recall,
+    exact))
+end
+
 local custom = ns.Parser.New({ portal = { "gateway" }, ignore = { "guild recruiting" } })
 check("custom keyword", (custom:Classify("wtb gateway to org") or {}).dest == "orgrimmar")
 check("custom ignore", custom:Classify("guild recruiting, also lf port to org") == nil)
@@ -301,6 +344,136 @@ hist:Record({ time = 1, name = "Mira", service = "portal", price = 4000, paid = 
 hist:Record({ time = 2, name = "mira", service = "water", price = 2000, paid = 2500 })
 local h = hist:History("MIRA")
 check("history repeat customer", h and h.served == 2 and h.tips == 1500 and h.paid == 7500)
+
+local hist2 = ns.Ledger.New({ customers = { mira = { name = "Mira", served = 2, paid = 9000, tips = 1000, last = 5 },
+  bad = "junk" }, sales = { { t = 4, n = "Mira", s = "portal", d = "orgrimmar", p = 5000, tip = 1000 },
+  { t = 5, n = "Mira", s = "water", p = 4000, tip = 0 } } })
+local mh = hist2:History("Mira")
+check("migrate schema", hist2.db.schema == 2)
+check("migrate services", mh.services.portal == 1 and mh.services.water == 1 and mh.note == "" and mh.first == 4)
+check("migrate drops junk", hist2.db.customers.bad == nil)
+hist2:Note("Mira", "regular, tips well")
+hist2:Record({ time = 50, name = "Torek", service = "portal", dest = "undercity", price = 4000, paid = 6000,
+  class = "WARRIOR" })
+hist2:Record({ time = 60, name = "Torek", service = "portal", dest = "undercity", price = 4000, paid = 6000 })
+local byLast = hist2:Customers("", "last")
+check("customers sort last", byLast[1].name == "Torek" and byLast[2].name == "Mira")
+local byTips = hist2:Customers("", "tips")
+check("customers sort tips", byTips[1].name == "Torek" and byTips[1].tips == 4000 and byTips[1].avgTip == 2000)
+local byServed = hist2:Customers("", "served")
+check("customers sort served", byServed[1].name == "Mira" or byServed[1].served == 2)
+check("customers search note", #hist2:Customers("tips well") == 1 and hist2:Customers("tips well")[1].name == "Mira")
+check("customers search class", #hist2:Customers("warrior") == 1)
+check("customers blocked flag", hist2:Customers("torek", "last", { torek = {} })[1].blocked == true)
+check("customers class kept", hist2:History("torek").class == "WARRIOR")
+hist2:Seen("Torek", 99)
+check("customers last seen", hist2:Customers("torek")[1].last == 99)
+
+local csvLedger = ns.Ledger.New({})
+csvLedger:Record({ time = 100, name = "Mira", service = "portal", dest = "orgrimmar", price = 4000, paid = 5000 })
+csvLedger:Record({ time = 200, name = "Odd, Name", service = "water", price = 2500, paid = 2500 })
+csvLedger:Record({ time = 900, name = "Late", service = "food", price = 2500, paid = 3000 })
+local csv, rows = csvLedger:CSV(0, 500, function(t) return "D" .. t, "T" .. t end)
+local csvLines = {}
+for line in string.gmatch(csv, "[^\n]+") do csvLines[#csvLines + 1] = line end
+check("csv header", csvLines[1] == "date,time,customer,service,destination,price,tip,total")
+check("csv rows in range", rows == 2 and #csvLines == 3)
+check("csv values", csvLines[2] == "D100,T100,Mira,portal,orgrimmar,0.40,0.10,0.50", csvLines[2])
+check("csv quotes", csvLines[3] == "D200,T200,\"Odd, Name\",water,,0.25,0.00,0.25", csvLines[3])
+
+local dp = { portal = 4000, water = 2000, food = 2000, dest = { undercity = 6000 }, supplyMin = 3000 }
+check("dest price override", Flow.Price(Flow.New("A", { kind = "portal", dest = "undercity" }, 0), dp) == 6000)
+check("dest price fallback", Flow.Price(Flow.New("A", { kind = "portal", dest = "orgrimmar" }, 0), dp) == 4000)
+check("supply minimum", Flow.Price(Flow.New("A", { kind = "water", water = true }, 0), dp) == 3000)
+check("supply above minimum", Flow.Price(Flow.New("A", { kind = "water", water = true, stacks = 2 }, 0), dp) == 4000)
+
+local T2 = ns.Throttle
+local bucket = T2.Bucket(1, 1)
+check("bucket first", bucket:Take(0))
+check("bucket blocks", not bucket:Take(0.5))
+check("bucket refills", bucket:Take(1.5))
+local gate = T2.Gate(1, 120)
+check("gate push", gate:Push("mira", "a", 0))
+check("gate same key cooldown", not gate:Push("mira", "b", 5))
+check("gate other key", gate:Push("torek", "c", 0))
+check("gate pop first", gate:Pop(0) == "a")
+check("gate pop rate", gate:Pop(0.5) == nil)
+check("gate pop second", gate:Pop(1.2) == "c")
+check("gate cooldown expires", gate:Push("mira", "d", 121))
+
+local R = ns.Replies
+local PRICE_YES = { "how much", "price?", "cost?", "hm", "how much for port", "hm for uc?", "whats the price",
+  "how much for water", "Prices?", "how much is a port to org" }
+local PRICE_NO = { "port to org pls", "inv", "ty!", "wts port 1g", "hmm ok", "where are you", "thanks, how much was it",
+  "uc", "" }
+for _, line in ipairs(PRICE_YES) do check("asks price: " .. line, R.AsksPrice(line)) end
+for _, line in ipairs(PRICE_NO) do check("not price: " .. line, not R.AsksPrice(line)) end
+local q = { Flow.New("A", {}, 1), Flow.New("B", {}, 2), Flow.New("C", {}, 3) }
+check("queue position", R.Waiting(q, q[3]) == 3 and R.Waiting(q, q[1]) == 1)
+check("queue wait", R.WaitMinutes(3, 60) == 2 and R.WaitMinutes(1, 60) == 1)
+
+local S = ns.Sync
+check("sync hello", S.Decode(S.Hello("0.2.0")).version == "0.2.0")
+check("sync claim", S.Decode(S.Claim("Mira")).name == "Mira" and S.Decode(S.Claim("Mira")).kind == "claim")
+check("sync realm name", S.Decode("C:Mira Stormrage").name == "Mira Stormrage")
+check("sync release", S.Decode("R:Mira").kind == "release")
+local BAD = { "", "C:", "X:Mira", "C:M", "C:|cffMira", "C:Mira:Extra", "H:abc:1", "H:1:", "H:1:bad version!",
+  "C:" .. string.rep("a", 60), "C:1234", "c:Mira", "C: Mira", string.rep("C", 300) }
+for _, msg in ipairs(BAD) do check("sync rejects " .. msg:sub(1, 20), S.Decode(msg) == nil) end
+check("sync rejects non string", S.Decode(42) == nil and S.Decode(nil) == nil)
+check("sync bad claim name", S.Claim("|Hbad") == nil)
+
+local bp = { portal = 4000, water = 2000, food = 2000 }
+local b1 = Flow.New("Ana", { kind = "portal", dest = "orgrimmar" }, 1)
+local b2 = Flow.New("Bo", { kind = "portal", dest = "orgrimmar" }, 2)
+local b3 = Flow.New("Cy", { kind = "portal", dest = "orgrimmar" }, 3)
+local b4 = Flow.New("Di", { kind = "portal", dest = "undercity" }, 4)
+local groups = Flow.Groups({ b1, b2, b3, b4 })
+check("batch groups", #groups == 1 and groups[1].dest == "orgrimmar" and #groups[1].members == 3)
+local batch = Flow.NewBatch("orgrimmar", groups[1].members)
+check("batch members", #batch.members == 3 and b1.batch == batch)
+check("batch excludes batched", #Flow.Groups({ b1, b2, b3, b4 }) == 0)
+local function bstep(ctx) local s = Flow.BatchNext(batch, ctx) return s.id, s.member end
+local id, who = bstep({ now = 10 })
+check("batch whisper first", id == "whisper" and who == b1)
+for _, c in ipairs(batch.members) do Flow.Event(c, "whispered", nil, 10) end
+id, who = bstep({ now = 11 })
+check("batch invites each", id == "invite" and who == b1)
+Flow.Event(b1, "invited", nil, 11)
+id, who = bstep({ now = 11 })
+check("batch invites next", id == "invite" and who == b2)
+Flow.Event(b2, "invited", nil, 11)
+Flow.Event(b3, "invited", nil, 11)
+id = bstep({ now = 12 })
+check("batch waits for joins", id == "waitjoin")
+for _, c in ipairs(batch.members) do Flow.Event(c, "joined", nil, 13) end
+id = bstep({ now = 13 })
+check("batch single cast", id == "cast")
+for _, c in ipairs(batch.members) do Flow.Event(c, "cast", { dest = "orgrimmar" }, 14) end
+check("batch all ported", b1.ported and b2.ported and b3.ported)
+id, who = bstep({ now = 14 })
+check("batch trade first member", id == "trade" and who == b1)
+local paidOut = { [b1] = 5000, [b2] = 4000, [b3] = 6000 }
+for _, c in ipairs({ b1, b2, b3 }) do
+  Flow.Event(c, "trade_open", nil, 15)
+  id, who = bstep({ now = 15, tradeOpen = true, tradeWith = c })
+  check("batch accept for " .. c.name, id == "accept" and who == c)
+  Flow.Event(c, "trade_money", { amount = paidOut[c] }, 15)
+  Flow.Event(c, "trade_done", { price = Flow.Price(c, bp) }, 16)
+end
+check("batch tips per person", b1.tip == 1000 and b2.tip == 0 and b3.tip == 2000)
+id, who = bstep({ now = 17 })
+check("batch thanks each", id == "thank" and who == b1)
+for _, c in ipairs({ b1, b2, b3 }) do Flow.Event(c, "thanked", nil, 17) Flow.Event(c, "left", nil, 18) end
+check("batch done", bstep({ now = 19 }) == "done")
+local x1 = Flow.New("X", { kind = "portal", dest = "stormwind" }, 1)
+local x2 = Flow.New("Y", { kind = "portal", dest = "stormwind" }, 2)
+local xb = Flow.NewBatch("stormwind", { x1, x2 })
+Flow.Event(x2, "invited", nil, 1)
+Flow.Event(x2, "declined", nil, 2)
+check("batch prunes declined", Flow.BatchPrune(xb) == 1 and x2.batch == nil)
+Flow.BatchDisband(xb)
+check("batch disband", x1.batch == nil and #xb.members == 0)
 
 print(string.format("%d passed, %d failed", passed, failed))
 for _, line in ipairs(failures) do print("FAIL " .. line) end

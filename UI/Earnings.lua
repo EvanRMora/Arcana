@@ -26,7 +26,7 @@ function ns.Pages.Earnings(page)
   local rangeButtons = {}
   for i, key in ipairs(RANGES) do
     local b = W.Button(page, L[RANGE_LABEL[key]], 80, 20)
-    b:SetPoint("TOPLEFT", (i - 1) * 84, 0)
+    b:SetPoint("TOPLEFT", (i - 1) * 86, 0)
     b:SetScript("OnClick", function()
       range = key
       page:Refresh()
@@ -35,10 +35,25 @@ function ns.Pages.Earnings(page)
   end
 
   local total = stat(page, L["Earned"], 0, -34)
-  local tips = stat(page, L["Tips"], 130, -34)
+  local tips = stat(page, L["Tips"], 120, -34)
   local customers = stat(page, L["Customers"], 240, -34)
-  local avg = stat(page, L["Average tip"], 350, -34)
-  local perHour = stat(page, L["Gold per hour"], 460, -34)
+  local avg = stat(page, L["Average tip"], 360, -34)
+  local perHour = stat(page, L["Gold per hour"], 480, -34)
+
+  local exportBox
+  local export = W.Button(page, L["Export CSV"], 90, 20)
+  export:SetPoint("TOPRIGHT")
+  export.tip = L["Copy the sales in this range as CSV."]
+  export:SetScript("OnClick", function()
+    exportBox = exportBox or W.CopyBox("ArcanaExport", L["Earnings CSV"])
+    local from, to = Session.Range(range)
+    local text, rows = ns.ledger:CSV(from, to, nil, function(v) return string.format("%.4f", v / 10000) end)
+    exportBox.title:SetText(string.format(L["Earnings CSV: %s, %d sales"], L[RANGE_LABEL[range]], rows))
+    exportBox.hint:SetText(L["Press Ctrl+C to copy, then Esc. Money is in gold."])
+    exportBox:Show()
+    exportBox:SetContent(text)
+  end)
+  page.export = export
 
   local chart = Theme.Panel(page, C.panel)
   chart:SetPoint("TOPLEFT", 0, -84)
@@ -134,7 +149,8 @@ function ns.Pages.Earnings(page)
   end
 
   function page:Refresh()
-    for key, b in pairs(rangeButtons) do Theme.SetBorderColor(b, key == range and C.accent or C.border) end
+    for key, b in pairs(rangeButtons) do W.SetSelected(b, key == range) end
+    export:SetShown(ns.Feature("export"))
     local s = Session.Summary(range)
     total:SetText(Money.Short(s.total))
     tips:SetText(Money.Short(s.tips))

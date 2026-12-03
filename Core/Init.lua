@@ -13,7 +13,7 @@ function ns.On(event, fn)
   if not list then
     list = {}
     handlers[event] = list
-    if not string.find(event, "^ARCANA_") then pcall(frame.RegisterEvent, frame, event) end
+    if not string.find(event, "^ARCANA_") then frame:RegisterEvent(event) end
   end
   list[#list + 1] = fn
 end
@@ -56,9 +56,32 @@ function ns.Changed()
   C_Timer.After(0.05, flush)
 end
 
+ns.FEATURES = {
+  { key = "customers", default = true },
+  { key = "options", default = true },
+  { key = "export", default = true },
+  { key = "queueReply", default = false },
+  { key = "priceReply", default = false },
+  { key = "busy", default = false },
+  { key = "batch", default = true },
+  { key = "sync", default = false },
+  { key = "log", default = true },
+  { key = "mana", default = true },
+}
+
+local featureDefaults = {}
+for _, f in ipairs(ns.FEATURES) do featureDefaults[f.key] = f.default end
+
+function ns.Feature(key)
+  return ns.settings ~= nil and ns.settings.features[key] == true
+end
+
 local DEFAULTS = {
   open = false,
-  prices = { portal = 4000, water = 2500, food = 2500 },
+  features = featureDefaults,
+  prices = { portal = 4000, water = 2500, food = 2500, dest = {}, supplyMin = 0 },
+  replies = { cooldown = 5, perCustomer = 60 },
+  sync = { channel = "guild" },
   listen = { say = true, yell = true, trade = true, general = true, lfg = true, guild = false, whisper = true },
   cooldown = 10,
   expire = 10,
@@ -104,7 +127,11 @@ ns.On("ADDON_LOADED", function(name)
   ArcanaDB.ledger = type(ArcanaDB.ledger) == "table" and ArcanaDB.ledger or {}
   ArcanaDB.blocked = type(ArcanaDB.blocked) == "table" and ArcanaDB.blocked or {}
   ArcanaDB.positions = type(ArcanaDB.positions) == "table" and ArcanaDB.positions or {}
+  ArcanaDB.log = type(ArcanaDB.log) == "table" and ArcanaDB.log or {}
   fill(ArcanaDB.settings, DEFAULTS)
+  for key, value in pairs(ArcanaDB.settings.prices.dest) do
+    if type(value) ~= "number" or value <= 0 then ArcanaDB.settings.prices.dest[key] = nil end
+  end
   ArcanaDB.settings.open = false
   ns.db = ArcanaDB
   ns.settings = ArcanaDB.settings

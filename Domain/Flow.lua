@@ -55,12 +55,18 @@ function Flow.Merge(c, request, now)
   c.updated = now
 end
 
+function Flow.PortalPrice(dest, prices)
+  local override = dest and type(prices.dest) == "table" and prices.dest[dest]
+  if type(override) == "number" and override > 0 then return override end
+  return prices.portal or 0
+end
+
 function Flow.Price(c, prices)
   local total = 0
-  if Flow.WantsPortal(c) then total = total + (prices.portal or 0) end
-  total = total + (c.water or 0) * (prices.water or 0)
-  total = total + (c.food or 0) * (prices.food or 0)
-  return total
+  if Flow.WantsPortal(c) then total = total + Flow.PortalPrice(c.dest, prices) end
+  local supplies = (c.water or 0) * (prices.water or 0) + (c.food or 0) * (prices.food or 0)
+  if supplies > 0 and (prices.supplyMin or 0) > supplies then supplies = prices.supplyMin end
+  return total + supplies
 end
 
 local function stamp(c, now)
@@ -201,5 +207,113 @@ function Flow.Next(c, ctx)
   end
   if (c.short or 0) > 0 and not c.askedShort then return step("short") end
   if not c.thanked then return step("thank") end
+  return step("done")
+end
+
+function Flow.Live(c)
+  return c.status ~= "done" and c.status ~= "declined" and not (c.status == "left" and not c.ported)
+end
+
+function Flow.Groups(list, minimum)
+  local byDest, order = {}, {}
+  for _, c in ipairs(list) do
+    if c.dest and Flow.WantsPortal(c) and not c.ported and not c.batch and Flow.Live(c) then
+      if not byDest[c.dest] then
+        byDest[c.dest] = {}
+        order[#order + 1] = c.dest
+      end
+      local members = byDest[c.dest]
+      members[#members + 1] = c
+    end
+  end
+  local out = {}
+  for _, dest in ipairs(order) do
+    if #byDest[dest] >= (minimum or 2) then out[#out + 1] = { dest = dest, members = byDest[dest] } end
+  end
+  table.sort(out, function(a, b)
+    if #a.members ~= #b.members then return #a.members > #b.members end
+    return a.dest < b.dest
+  end)
+  return out
+end
+
+function Flow.NewBatch(dest, members, limit)
+  local batch = { dest = dest, members = {} }
+  for _, c in ipairs(members) do
+    if #batch.members >= (limit or 4) then break end
+    if c.dest == dest then
+      c.batch = batch
+      batch.members[#batch.members + 1] = c
+    end
+  end
+  return batch
+end
+
+function Flow.BatchPrune(batch)
+  for i = #batch.members, 1, -1 do
+    local c = batch.members[i]
+    if not Flow.Live(c) then
+      c.batch = nil
+      table.remove(batch.members, i)
+    end
+  end
+  return #batch.members
+end
+
+function Flow.BatchDisband(batch)
+  for _, c in ipairs(batch.members) do c.batch = nil end
+  batch.members = {}
+end
+
+local function withMember(s, c)
+  s.member = c
+  return s
+end
+
+function Flow.BatchNext(batch, ctx)
+  ctx = ctx or {}
+  local now = ctx.now or 0
+  Flow.BatchPrune(batch)
+  local members = batch.members
+  if #members == 0 then return step("done") end
+  if ctx.tradeOpen and ctx.tradeWith then
+    for _, c in ipairs(members) do
+      if c == ctx.tradeWith then
+        return withMember(Flow.Next(c, { now = now, tradeOpen = true, tradeWith = true }), c)
+      end
+    end
+  end
+  local before = {}
+  for _, c in ipairs(members) do
+    if not c.ported then before[#before + 1] = c end
+  end
+  if #before > 0 then
+    if not ctx.skipWhisper then
+      for _, c in ipairs(before) do
+        if not c.whispered then return withMember(step("whisper"), c) end
+      end
+    end
+    local waiting
+    for _, c in ipairs(before) do
+      if not c.inGroup then
+        if c.invitedAt and now - c.invitedAt < Flow.REINVITE_AFTER then
+          waiting = waiting or c
+        else
+          return withMember(step("invite"), c)
+        end
+      end
+    end
+    if waiting then return withMember(step("waitjoin", true), waiting) end
+    if ctx.payFirst then
+      for _, c in ipairs(before) do
+        if not c.traded then return withMember(step("trade"), c) end
+      end
+    end
+    return withMember(step("cast"), before[1])
+  end
+  for _, c in ipairs(members) do
+    local s = Flow.Next(c, { now = now, skipWhisper = true })
+    if s.id ~= "done" then return withMember(s, c) end
+  end
   return step("done")
 end

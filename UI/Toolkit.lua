@@ -12,7 +12,7 @@ local Customers = ns.Customers
 local Toolkit = {}
 ns.Toolkit = Toolkit
 
-local ICON = "Interface\\Icons\\Spell_Arcane_PortalDalaran"
+local ICON = "Interface\\AddOns\\Arcana\\Media\\ArcanaMinimap"
 local broker, iconLib
 local toast, restock
 
@@ -31,13 +31,13 @@ local function buildToast()
   bar:SetWidth(3)
   toast.text = Theme.Text(toast, 12, C.text)
   toast.text:SetPoint("LEFT", 12, 0)
-  toast.text:SetPoint("RIGHT", -10, 0)
   toast:Hide()
 end
 
 function Toolkit.Toast(text, seconds)
   if not toast then return end
   toast.text:SetText(text)
+  toast:SetWidth(math.min(420, math.max(220, (toast.text:GetStringWidth() or 200) + 26)))
   toast:Show()
   Theme.FadeIn(toast, 0.2)
   toast.until_ = GetTime() + (seconds or 4)
@@ -96,10 +96,6 @@ local function merchantPrice(index)
       local price, stack = ns.Number(info.price) or 0, ns.Number(info.stackCount) or 1
       return price / math.max(1, stack)
     end
-  end
-  if GetMerchantItemInfo then
-    local ok, _, _, price, stack = pcall(GetMerchantItemInfo, index)
-    if ok then return (ns.Number(price) or 0) / math.max(1, ns.Number(stack) or 1) end
   end
   return 0
 end
@@ -296,7 +292,9 @@ end)
 
 local function help()
   ns.Print(L["/arcana  helper window"])
-  ns.Print(L["/arcana main | queue | services | earnings | settings"])
+  ns.Print(L["/arcana main | queue | customers | services | earnings | log | settings"])
+  ns.Print(L["/arcana busy  toggle busy mode"])
+  ns.Print(L["/arcana options  open the Esc > Options page"])
   ns.Print(L["/arcana open | close  start or stop listening"])
   ns.Print(L["/arcana price portal 40s | water 25s | food 25s"])
   ns.Print(L["/arcana add Name [destination]  queue someone by hand"])
@@ -315,7 +313,8 @@ local function stats()
   end
 end
 
-local PAGES = { main = true, queue = true, services = true, earnings = true, settings = true }
+local PAGES = { main = true, queue = true, customers = true, services = true, earnings = true, log = true,
+  settings = true }
 
 function Toolkit.Slash(input)
   input = string.gsub(input or "", "^%s+", "")
@@ -357,6 +356,10 @@ function Toolkit.Slash(input)
   elseif cmd == "unblock" and rest ~= "" then
     Customers.Unblock(rest)
     ns.Print(string.format(L["Unblocked %s."], rest))
+  elseif cmd == "busy" then
+    ns.Helper.ToggleBusy()
+  elseif cmd == "options" then
+    if not (ns.Options and ns.Options.Open()) then ns.UI.Toggle("settings") end
   elseif cmd == "compact" then
     ns.settings.helper.compact = not ns.settings.helper.compact
     ns.Changed()
@@ -383,6 +386,7 @@ Arcana = {
   ToggleHelper = function() ns.Helper.Toggle() end,
   ToggleMain = function() ns.UI.Toggle() end,
   ToggleShop = function() ns.UI.ToggleShop() end,
+  ToggleBusy = function() ns.Helper.ToggleBusy() end,
 }
 
 BINDING_HEADER_ARCANA = "Arcana"
@@ -392,3 +396,4 @@ BINDING_NAME_ARCANA_POSTAD = L["Post ad"]
 BINDING_NAME_ARCANA_HELPER = L["Toggle helper"]
 BINDING_NAME_ARCANA_MAIN = L["Toggle main window"]
 BINDING_NAME_ARCANA_SHOP = L["Open or close shop"]
+BINDING_NAME_ARCANA_BUSY = L["Toggle busy mode"]

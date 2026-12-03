@@ -20,6 +20,9 @@ Service.TEMPLATES = {
   thanks = "Thanks {name}, safe travels!",
   ad = "WTS Portals to {cities}, {portalPrice} each. /w me \"inv\" for an instant invite.",
   adSupplies = "WTS Mage water and food, {supplyPrice} a stack. /w me and trade.",
+  queue = "You're #{position} in line, {wait}. I'll whisper you when it's your turn.",
+  price = "Portals {portalPrices}. Water and food {supplyPrice} a stack. Whisper a city and I'll invite you.",
+  busy = "brb, back in a few min. You're on my list.",
 }
 
 local MIN_AD_GAP = 30
@@ -44,7 +47,24 @@ local function goods(c)
   return table.concat(parts, L[" and "])
 end
 
-function Service.Values(c)
+function Service.PortalPrices()
+  local prices = ns.settings.prices
+  local parts, overrides = {}, {}
+  for _, spell in ipairs(ns.Spells.Portals()) do
+    local own = prices.dest and prices.dest[spell.city.key]
+    if own and own > 0 and own ~= prices.portal then
+      overrides[#overrides + 1] = spell.city.short .. " " .. Money.Short(own)
+    else
+      parts[#parts + 1] = spell.city.short
+    end
+  end
+  local text = Money.Short(prices.portal)
+  if #parts > 0 then text = text .. " (" .. table.concat(parts, ", ") .. ")" end
+  if #overrides > 0 then text = text .. ", " .. table.concat(overrides, ", ") end
+  return text
+end
+
+function Service.Values(c, extra)
   local prices = ns.settings.prices
   local due = c and Flow.Price(c, prices) or prices.portal
   local city = c and c.dest and Data.CITY[c.dest]
@@ -60,12 +80,15 @@ function Service.Values(c)
     paid = Money.Short(paid),
     missing = Money.Short(math.max(0, due - paid)),
     zone = ns.Zone(),
+    portalPrices = Service.PortalPrices(),
+    position = extra and extra.position or 1,
+    wait = extra and extra.wait or "",
   }
 end
 
-function Service.Render(key, c)
+function Service.Render(key, c, extra)
   local text = Templates.Pick(Service.Template(key), function(n) return math.random(n) end)
-  return Templates.Fill(text or "", Service.Values(c))
+  return Templates.Fill(text or "", Service.Values(c, extra))
 end
 
 function Service.WhisperKey(c)
@@ -185,7 +208,8 @@ function Service.RecordTrade(c, amount)
   Customers.Event(c, "trade_done", { amount = amount, price = Flow.Price(c, prices) })
   local service = c.kind
   if service == "mage" then service = "other" end
-  ns.ledger:Record({ time = ns.Now(), name = c.name, service = service, dest = c.dest, price = due, paid = amount })
+  ns.ledger:Record({ time = ns.Now(), name = c.name, service = service, dest = c.dest, price = due, paid = amount,
+    class = c.class })
   c.history = ns.ledger:History(c.name)
   ns.Session.Add(amount, math.max(0, amount - due))
   if c.short and c.short > 0 then

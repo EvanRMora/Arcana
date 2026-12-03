@@ -7,7 +7,7 @@
 ## X-Website: https://github.com/EvanRMora/Arcana
 ## X-Curse-Project-ID: 0
 ## SavedVariables: ArcanaDB
-## IconTexture: Interface\Icons\Spell_Arcane_PortalDalaran
+## IconTexture: Interface\AddOns\Arcana\Media\Arcana
 ## OptionalDeps: LibDataBroker-1.1, LibDBIcon-1.0
 
 Locales\enUS.lua
@@ -18,6 +18,9 @@ Domain\Money.lua
 Domain\Templates.lua
 Domain\Ledger.lua
 Domain\Flow.lua
+Domain\Throttle.lua
+Domain\Replies.lua
+Domain\Sync.lua
 
 Core\Init.lua
 Core\Api.lua
@@ -26,6 +29,10 @@ Features\Spells.lua
 Features\Session.lua
 Features\Customers.lua
 Features\Service.lua
+Features\Replies.lua
+Features\Log.lua
+Features\MageSync.lua
+Features\Mana.lua
 
 UI\Theme.lua
 UI\Secure.lua
@@ -33,7 +40,10 @@ UI\Widgets.lua
 UI\Helper.lua
 UI\Main.lua
 UI\Queue.lua
+UI\Customers.lua
 UI\Services.lua
 UI\Earnings.lua
+UI\Log.lua
 UI\Settings.lua
 UI\Toolkit.lua
+UI\Options.lua

@@ -7,7 +7,7 @@ ns.Parser = Parser
 
 Parser.DEFAULTS = {
   portal = { "port", "ports", "portal", "portals", "porting", "teleport", "tele", "tp", "prt", "portl", "protal",
-    "potal", "portla", "poratl" },
+    "potal", "portla", "poratl", "porrt", "prot" },
   water = { "water", "waters", "watter", "wtaer", "watr", "wter", "wtr", "drink", "drinks", "h2o", "wat3r" },
   food = { "food", "foods", "bread", "breads", "muffin", "muffins", "cinnamon", "sourdough", "pumpernickel", "rye",
     "foood", "fod" },
@@ -22,7 +22,7 @@ Parser.DEFAULTS = {
 
 local SELLER_QUESTION = { any = true, anyone = true, any1 = true, anybody = true, someone = true, somebody = true,
   who = true, is = true, u = true, you = true, ur = true, ya = true, some1 = true, still = true }
-local SELLER_TARGET = { customers = true, customer = true, clients = true, buyers = true, business = true }
+local SELLER_TARGET = { work = true, customers = true, customer = true, clients = true, buyers = true, business = true }
 local OFFER_LEAD = { anyone = true, any1 = true, anybody = true, who = true, ppl = true, people = true,
   u = true, you = true, ya = true }
 local CHATTER = { bugged = true, bug = true, bugs = true, broken = true, know = true, knows = true, learn = true,
@@ -36,7 +36,7 @@ local PORTAL_AFTER_BLOCK = { room = true, trainer = true, trainers = true, spell
 local NOT_WATER = { breathing = true, breath = true, walking = true, walk = true, elemental = true,
   elementals = true, ele = true, elixir = true, potion = true, pot = true, totem = true, shield = true, flask = true,
   essence = true, globe = true, holy = true, fishing = true, underwater = true, deep = true, bottled = true,
-  sample = true, samples = true, swim = true }
+  sample = true, samples = true, swim = true, refreshing = true, pouch = true, juice = true, dew = true }
 local NOT_FOOD = { pet = true, buff = true, buffs = true, cooking = true, cook = true, recipe = true, recipes = true,
   feast = true, fish = true, stat = true, stats = true, raw = true, cooked = true, meat = true, wolf = true,
   spider = true, boar = true, chicken = true }
@@ -68,6 +68,7 @@ local JOINED = {
   { " storm wind ", " stormwind " },
   { " iron forge ", " ironforge " },
   { " dal aran ", " dalaran " },
+  { " four winds ", " fourwinds " },
   { " sweet roll ", " sweetroll " },
   { " sweet rolls ", " sweetroll " },
   { " cinnamon roll ", " cinnamon " },
@@ -105,8 +106,13 @@ local function normalize(message)
   local text = string.lower(message)
   text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
   text = string.gsub(text, "|r", "")
-  text = string.gsub(text, "|h.-|h%[(.-)%]|h", " %1 ")
+  text = string.gsub(text, "|h.-|h%[(.-)%]|h", " [%1] ")
+  text = string.gsub(text, "%[(.-)%]", function(name)
+    if string.find(name, "^conjured ") then return " " .. name .. " " end
+    return " itemlink "
+  end)
   text = string.gsub(text, "'", "")
+  text = string.gsub(text, "(%w)%s+%-+%s+(%a)", "%1 to %2")
   text = string.gsub(text, "[%-=]*>+", " to ")
   text = string.gsub(text, "\226\128[\147\148]", " to ")
   text = string.gsub(text, "(%a)/(%a)", "%1 %2")
@@ -129,6 +135,72 @@ local function buildAliases()
 end
 
 local ALIAS, WEAK, FULL = buildAliases()
+
+local GLUE_HEAD = { "wtb", "lf", "port", "portal", "tp" }
+local UNSERVED = { theramore = true, stonard = true, shatt = true, shattrath = true, silvermoon = true,
+  smc = true, exodar = true, exo = true, booty = true, bb = true, moonglade = true, fourwinds = true,
+  gadgetzan = true, ratchet = true, menethil = true, auberdine = true, kara = true, karazhan = true,
+  dm = true, everlook = true }
+local HARD_CHATTER = { train = true, training = true, trainer = true, learn = true, irl = true, think = true }
+local ROLE = { tank = true, healer = true, healers = true, heals = true, heal = true, dps = true }
+local STATE_VERB = { is = true, was = true, are = true, were = true }
+local OFFER = { " i can port", " can port to ", " i can do ", " i can make ", " doing port", " porting to ",
+  " porting for ",
+  " for tips", " tips welcome", " tips only", " for hire", " mage here", " have water", " let me know" }
+local ASKER = { any = true, anyone = true, any1 = true, anybody = true, someone = true, somebody = true, who = true }
+
+local function unglue(words)
+  local out = {}
+  for _, word in ipairs(words) do
+    local split
+    for _, head in ipairs(GLUE_HEAD) do
+      local rest = #word > #head and string.sub(word, 1, #head) == head and string.sub(word, #head + 1)
+      if rest then
+        local tail = string.match(rest, "^2(%a+)$") or rest
+        if ALIAS[tail] or WEAK[tail] or tail == "port" or tail == "portal" then
+          split = { head, tail }
+          if string.sub(rest, 1, 1) == "2" then split = { head, "to", tail } end
+          if tail == "port" or tail == "portal" then split = { head, tail } end
+          break
+        end
+        local inner = string.match(tail, "^port(%a+)$")
+        if inner and (ALIAS[inner] or WEAK[inner]) then
+          split = { head, "port", inner }
+          break
+        end
+      end
+    end
+    if split then
+      for _, part in ipairs(split) do out[#out + 1] = part end
+    else
+      out[#out + 1] = word
+    end
+  end
+  return out
+end
+
+local function offered(text, words, message)
+  for _, phrase in ipairs(OFFER) do
+    local at = string.find(text, phrase, 1, true)
+    if at then
+      local before = string.sub(text, 1, at)
+      local asked = false
+      for word in string.gmatch(before, "%S+") do
+        if ASKER[word] then asked = true end
+      end
+      if not asked then return true end
+    end
+  end
+  if words[1] == "need" or words[1] == "want" then
+    local q = string.find(message, "?", 1, true)
+    if q then
+      for _, word in ipairs(words) do
+        if word == "w" or word == "whisper" or word == "pm" then return true end
+      end
+    end
+  end
+  return false
+end
 
 local function guessCity(word)
   local length = #word
@@ -264,8 +336,10 @@ function Instance:Classify(message, context)
   for _, phrase in ipairs(self.ignore) do
     if string.find(lowered, phrase, 1, true) then return nil, "ignored" end
   end
-  local words = normalize(message)
+  local words, text = normalize(message)
+  words = unglue(words)
   if #words == 0 then return nil, "empty" end
+  if not context.whisper and offered(text, words, message) then return nil, "seller" end
   local whisper = context.whisper == true
   local question = string.find(message, "?", 1, true) ~= nil
 
@@ -287,7 +361,11 @@ function Instance:Classify(message, context)
     if self.ask[word] then asks = true end
     if self.sell[word] then
       local before = words[i - 1]
-      if before and SELLER_QUESTION[before] then
+      local asked = before and SELLER_QUESTION[before]
+      for k = math.max(1, i - 4), i - 1 do
+        if SELLER_QUESTION[words[k]] then asked = true end
+      end
+      if asked then
         asks = true
         firstBuy = firstBuy or i
       else
@@ -304,7 +382,24 @@ function Instance:Classify(message, context)
   end
 
   if firstSell and (not firstBuy or firstSell < firstBuy) then return nil, "seller" end
+  if firstSell then
+    for k = firstSell + 1, #words do
+      if self.portal[words[k]] or self.water[words[k]] or self.food[words[k]] then return nil, "seller" end
+    end
+  end
   if lfgHard then return nil, "lfg" end
+  local whisperCtx = context.whisper == true
+  local role, served, unserved, hard = false, false, false, false
+  for i, word in ipairs(words) do
+    if ROLE[word] then role = true end
+    if HARD_CHATTER[word] then hard = true end
+    if UNSERVED[word] then unserved = true end
+    if ALIAS[word] then served = true end
+    if i == 1 and (self.water[word] or self.portal[word]) and STATE_VERB[words[2] or ""] then hard = true end
+  end
+  if hard and not whisperCtx then return nil, "chatter" end
+  if unserved and not served then return nil, "unserved" end
+  if role and not whisperCtx then return nil, "lfg" end
 
   local result = { portal = false, water = false, food = false }
   local serviceSeen = false
@@ -361,10 +456,14 @@ function Instance:Classify(message, context)
   end
 
   if not serviceSeen then
-    if mage and (strongBuy or asks or whisper) and not lfgSoft and #words <= 8 then
+    if mage and result.dest and (strongBuy or asks or whisper) and not lfgSoft then
+      result.portal = true
+    elseif mage and (strongBuy or asks or whisper) and not lfgSoft and #words <= 8 then
       result.mage = true
     elseif whisper and invite and not thanks then
       result.mage = true
+    elseif result.dest and asks and #words <= 4 then
+      result.portal = true
     else
       return nil, "no-service"
     end
@@ -382,6 +481,7 @@ function Instance:Classify(message, context)
   if promo >= 2 and not strongBuy and not whisper then return nil, "seller" end
   if result.mage and lfgSoft then return nil, "lfg" end
 
+  if not result.portal and not whisper and #words > 12 then return nil, "too-long" end
   if result.portal then
     result.kind = "portal"
   elseif result.water then

@@ -4,7 +4,7 @@ local LAST_BAG = 4
 local PREFIX = "|cff8fb4ffArcana|r "
 
 local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-local inviteUnit = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+local inviteUnit = C_PartyInfo and C_PartyInfo.InviteUnit
 local uninviteUnit = (C_PartyInfo and C_PartyInfo.UninviteUnit) or UninviteUnit
 
 function ns.IsSecret(value)
@@ -114,17 +114,12 @@ function ns.SpellInfo(spell)
     if ok and type(info) == "table" then
       return ns.Text(info.name), info.iconID, ns.Number(info.spellID)
     end
-    return nil
-  end
-  if GetSpellInfo then
-    local ok, name, _, icon, _, _, _, id = pcall(GetSpellInfo, spell)
-    if ok then return ns.Text(name), icon, ns.Number(id) end
   end
   return nil
 end
 
 function ns.SpellUsable(spell)
-  local usable = (C_Spell and C_Spell.IsSpellUsable) or IsUsableSpell
+  local usable = C_Spell and C_Spell.IsSpellUsable
   if not usable then return true end
   local ok, ready, noMana = pcall(usable, spell)
   if not ok then return true end
@@ -140,7 +135,7 @@ function ns.SpellCooldown(spell)
 end
 
 function ns.ItemCount(item)
-  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local count = C_Item and C_Item.GetItemCount
   if not count or not item then return 0 end
   local ok, amount = pcall(count, item)
   return ok and ns.Number(amount) or 0
@@ -156,7 +151,7 @@ function ns.ItemName(item)
 end
 
 function ns.ItemIcon(item)
-  local read = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+  local read = C_Item and C_Item.GetItemIconByID
   if not read then return nil end
   local ok, icon = pcall(read, item)
   if ok and not ns.IsSecret(icon) then return icon end
@@ -243,7 +238,9 @@ end
 
 function ns.Whisper(text, to)
   if not text or text == "" or not to then return false end
-  return pcall(send, text, "WHISPER", nil, to)
+  local ok = pcall(send, text, "WHISPER", nil, to)
+  if ok then ns.Fire("ARCANA_WHISPER_OUT", to, text) end
+  return ok
 end
 
 function ns.SendPublic(text, chatType, channel)
@@ -251,6 +248,7 @@ function ns.SendPublic(text, chatType, channel)
 end
 
 function ns.Invite(name)
+  if not inviteUnit then return false end
   return pcall(inviteUnit, name)
 end
 
@@ -326,4 +324,45 @@ function ns.ClassColor(class)
   local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
   if color then return color.r, color.g, color.b end
   return 0.9, 0.9, 0.9
+end
+
+function ns.ItemCooldown(item)
+  local read = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown)
+  if not read or not item then return 0, 0 end
+  local ok, start, duration = pcall(read, item)
+  if not ok then return 0, 0 end
+  return ns.Number(start) or 0, ns.Number(duration) or 0
+end
+
+function ns.Ready(start, duration)
+  if not start or not duration or duration <= 1.5 then return true end
+  return start + duration <= GetTime()
+end
+
+function ns.RegisterPrefix(prefix)
+  if not C_ChatInfo or not C_ChatInfo.RegisterAddonMessagePrefix then return false end
+  local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, prefix)
+  return ok and result ~= false
+end
+
+function ns.SendAddon(prefix, text, chatType, target)
+  if not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return false end
+  local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, text, chatType, target)
+  if not ok then return false end
+  return result == nil or result == true or result == 0
+end
+
+function ns.InGuild()
+  if not IsInGuild then return false end
+  local ok, inGuild = pcall(IsInGuild)
+  return ok and ns.Bool(inGuild)
+end
+
+function ns.Version()
+  local read = C_AddOns and C_AddOns.GetAddOnMetadata
+  if not read then return "dev" end
+  local ok, version = pcall(read, ns.NAME, "Version")
+  version = ok and ns.Text(version)
+  if not version or string.find(version, "@", 1, true) then return "dev" end
+  return version
 end

@@ -137,18 +137,19 @@ local function looks(page)
 end
 
 local function messages(page)
-  local keys = { "quote", "ask", "supply", "mage", "short", "thanks", "ad", "adSupplies" }
+  local keys = { "quote", "ask", "supply", "mage", "short", "thanks", "ad", "adSupplies", "queue", "price", "busy" }
   local labels = {
     quote = L["Portal offer"], ask = L["Ask destination"], supply = L["Water and food offer"],
     mage = L["General offer"], short = L["Short payment"], thanks = L["Thanks"], ad = L["Portal ad"],
-    adSupplies = L["Water and food ad"],
+    adSupplies = L["Water and food ad"], queue = L["Queue position reply"], price = L["Price reply"],
+    busy = L["Busy reply"],
   }
   local selected = "quote"
   local picker = W.Button(page, "", 200, 20)
   picker:SetPoint("TOPLEFT")
   local items = {}
   for _, key in ipairs(keys) do items[#items + 1] = { text = labels[key], value = key } end
-  local box = W.Edit(page, 590, function(text)
+  local box = W.Edit(page, 596, function(text)
     local default = L[Service.TEMPLATES[selected]] or Service.TEMPLATES[selected]
     if text == "" or text == default then
       ns.settings.whispers[selected] = nil
@@ -184,7 +185,7 @@ local function messages(page)
     picker:SetLabel(labels[selected])
     if not box.edit:HasFocus() then box.edit:SetText(Service.Template(selected)) end
     local sample = { name = "Mira", kind = "portal", dest = "orgrimmar", water = 1, food = 0, paid = 2000 }
-    preview:SetText(L["Preview: "] .. Service.Render(selected, sample))
+    preview:SetText(L["Preview: "] .. Service.Render(selected, sample, { position = 3, wait = L["about 2 min"] }))
   end
 end
 
@@ -200,7 +201,7 @@ local function keywords(page)
     local label = Theme.Text(page, 12, C.text)
     label:SetPoint("TOPLEFT", 0, -(i - 1) * 46)
     label:SetText(labels[kind])
-    local box = W.Edit(page, 590, function(text)
+    local box = W.Edit(page, 596, function(text)
       ns.settings.keywords[kind] = text
       ns.Customers.RebuildParser()
     end)
@@ -229,9 +230,77 @@ local function keywords(page)
   end
 end
 
+local FEATURE_TEXT = {
+  customers = { L["Customers tab"], L["Buyer history with notes, sorting, search and block buttons."] },
+  options = { L["Options entry"], L["Adds Arcana to Esc > Options > AddOns. Turning it off applies after /reload."] },
+  export = { L["Earnings export"], L["CSV copy box on the Earnings tab."] },
+  queueReply = { L["Queue position replies"], L["Whispers new buyers their place in line once. Sends messages."] },
+  priceReply = { L["Price replies"], L["Answers whispers asking for the price with your price list. Sends messages."] },
+  busy = { L["Busy mode"], L["Helper button and key that hold the queue and whisper a brb once. Sends messages."] },
+  batch = { L["Group portals"], L["Offers one portal for 2 or more buyers going to the same city."] },
+  sync = { L["Mage sync"], L["Tells other Arcana mages in your guild or group who you took, so they skip them."] },
+  log = { L["Message log"], L["Keeps the last 300 customer whispers and chat lines."] },
+  mana = { L["Mana reminders"], L["Evocation and mana gem alerts while the shop is open."] },
+}
+
+local function features(page)
+  local rows = {}
+  for i, f in ipairs(ns.FEATURES) do
+    local text = FEATURE_TEXT[f.key]
+    local toggle = W.Toggle(page, text[1], function() return ns.settings.features[f.key] end, function(v)
+      ns.settings.features[f.key] = v
+      ns.Fire("ARCANA_FEATURE", f.key, v)
+    end)
+    toggle:SetPoint("TOPLEFT", 0, -(i - 1) * 33)
+    local desc = Theme.Text(page, 11, C.dim)
+    desc:SetPoint("TOPLEFT", 36, -(i - 1) * 33 - 18)
+    desc:SetPoint("RIGHT", page, "RIGHT", -130, 0)
+    desc:SetText(text[2])
+    toggle.desc = desc
+    rows[f.key] = toggle
+  end
+  local channels = { { text = L["Sync: guild"], value = "guild" }, { text = L["Sync: group"], value = "party" } }
+  local channel = W.Button(page, "", 120, 20)
+  channel:SetPoint("TOPRIGHT", 0, -7 * 33)
+  channel:SetScript("OnClick", function(self)
+    W.Menu(self, channels, function(v)
+      ns.settings.sync.channel = v
+      page:Refresh()
+    end)
+  end)
+  local cooldownLabels = { 2, 5, 10, 30 }
+  local cooldownItems = {}
+  for _, m in ipairs(cooldownLabels) do
+    cooldownItems[#cooldownItems + 1] = { text = string.format(L["Repeat after %d min"], m), value = m }
+  end
+  local cooldown = W.Button(page, "", 120, 20)
+  cooldown:SetPoint("TOPRIGHT", 0, -3 * 33)
+  cooldown.tip = L["Never whisper the same person twice within this time."]
+  cooldown:SetScript("OnClick", function(self)
+    W.Menu(self, cooldownItems, function(v)
+      ns.settings.replies.cooldown = v
+      page:Refresh()
+    end)
+  end)
+  local note = Theme.Text(page, 11, C.faint)
+  note:SetPoint("BOTTOMLEFT")
+  note:SetPoint("RIGHT", page, "RIGHT", 0, 0)
+  note:SetWordWrap(true)
+  note:SetText(L["Auto whispers go out at most one per second. Invites, casts, trades and ads still need your click."])
+  function page:Refresh()
+    for _, t in pairs(rows) do t:Refresh() end
+    for _, item in ipairs(channels) do
+      if item.value == ns.settings.sync.channel then channel:SetLabel(item.text) end
+    end
+    cooldown:SetLabel(string.format(L["Repeat after %d min"], ns.settings.replies.cooldown))
+  end
+  page.toggles = rows
+end
+
 function ns.Pages.Settings(page)
   local sections = {
     { key = "general", label = L["General"], build = general },
+    { key = "features", label = L["Features"], build = features },
     { key = "looks", label = L["Windows"], build = looks },
     { key = "messages", label = L["Messages"], build = messages },
     { key = "keywords", label = L["Keywords"], build = keywords },
@@ -242,7 +311,8 @@ function ns.Pages.Settings(page)
     active = key
     for k, sub in pairs(subs) do sub:SetShown(k == key) end
     for k, b in pairs(buttons) do
-      b.label:SetTextColor(unpack(k == key and C.accent or C.dim))
+      b.label:SetTextColor(unpack(k == key and C.text or C.dim))
+      b.line:SetShown(k == key)
     end
     if subs[key].Refresh then subs[key]:Refresh() end
   end
@@ -253,7 +323,16 @@ function ns.Pages.Settings(page)
     b.label = Theme.Text(b, 12, C.dim)
     b.label:SetPoint("LEFT")
     b.label:SetText(section.label)
+    b.line = b:CreateTexture(nil, "ARTWORK")
+    b.line:SetTexture(Theme.WHITE)
+    b.line:SetVertexColor(unpack(C.accent))
+    b.line:SetPoint("BOTTOMLEFT", 0, -2)
+    b.line:SetPoint("BOTTOMRIGHT", -20, -2)
+    b.line:SetHeight(2)
+    b.line:Hide()
     b:SetScript("OnClick", function() select(section.key) end)
+    b:SetScript("OnEnter", function(self) self.label:SetTextColor(unpack(C.text)) end)
+    b:SetScript("OnLeave", function(self) if active ~= section.key then self.label:SetTextColor(unpack(C.dim)) end end)
     buttons[section.key] = b
     local sub = CreateFrame("Frame", nil, page)
     sub:SetPoint("TOPLEFT", 0, -28)
@@ -265,4 +344,7 @@ function ns.Pages.Settings(page)
   function page:Refresh()
     select(active)
   end
+  page.Select = function(_, key) select(key) end
+  page.subs = subs
+  page.sections = sections
 end

@@ -10,30 +10,17 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Lua 5.1 and luacheck
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks
-          sudo luarocks install luacheck
-      - name: Luacheck
-        run: luacheck .
-      - name: Parser and flow tests
-        run: lua5.1 tests/run.lua .
-      - name: Load test
-        run: lua5.1 tests/load.lua .
+    uses: ./.github/workflows/ci.yml
 
   release:
     needs: test
     runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Package and release
-        uses: BigWigsMods/packager@v2
-        env:
-          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+
+      - uses: BigWigsMods/packager@v2

@@ -50,16 +50,39 @@ local function bind(buttons, spells, label, counter)
   end
 end
 
-local function priceEdit(page, label, key, x, y)
-  local fs = Theme.Text(page, 12, C.dim)
-  fs:SetPoint("TOPLEFT", x, y)
-  fs:SetText(label)
+local function priceEdit(page, label, key, x, y, labelWidth)
   local box = W.Edit(page, 80, function(text)
     local value = Money.Parse(text)
     if value then ns.settings.prices[key] = value end
     ns.Changed()
   end)
-  box:SetPoint("TOPLEFT", x + 70, y + 4)
+  box:SetPoint("TOPLEFT", x + (labelWidth or 70), y + 4)
+  local fs = Theme.Text(page, 12, C.dim)
+  fs:SetPoint("LEFT", page, "LEFT", x, 0)
+  fs:SetPoint("TOP", box, "TOP", 0, -5)
+  fs:SetText(label)
+  box.label = fs
+  return box
+end
+
+local function destEdit(page, x, y)
+  local fs = Theme.Text(page, 12, C.dim)
+  local box = W.Edit(page, 56, function(text)
+    local key = page.destKeys and page.destKeys[fs]
+    if not key then return end
+    local value = Money.Parse(text)
+    if value and value > 0 then
+      ns.settings.prices.dest[key] = value
+    else
+      ns.settings.prices.dest[key] = nil
+    end
+    ns.Changed()
+  end)
+  box:SetPoint("TOPLEFT", x + 40, y + 4)
+  fs:SetPoint("LEFT", page, "LEFT", x, 0)
+  fs:SetPoint("TOP", box, "TOP", 0, -5)
+  fs:SetWidth(38)
+  box.label = fs
   return box
 end
 
@@ -73,33 +96,49 @@ function ns.Pages.Services(page)
 
   local right = CreateFrame("Frame", nil, page)
   right:SetPoint("TOPRIGHT")
-  right:SetSize(250, 230)
+  right:SetSize(250, 340)
   local priceHead = W.Header(right, L["Prices"])
   priceHead:SetPoint("TOPLEFT")
   local prices = {
     priceEdit(right, L["Portal"], "portal", 0, -22),
     priceEdit(right, L["Water"], "water", 0, -50),
     priceEdit(right, L["Food"], "food", 0, -78),
+    priceEdit(right, L["Minimum tip"], "supplyMin", 0, -106, 90),
   }
+  prices[4].tip = L["Smallest amount a food or water order costs, even when it is priced at 0."]
   local per = Theme.Text(right, 11, C.faint)
-  per:SetPoint("TOPLEFT", 0, -104)
-  per:SetText(L["Water and food are priced per stack of 20."])
+  per:SetPoint("TOPLEFT", 0, -132)
+  per:SetPoint("RIGHT", right, "RIGHT", 0, 0)
+  per:SetText(L["Water and food per stack of 20. Minimum applies to food and water."])
 
   local reagentHead = W.Header(right, L["Reagents"])
-  reagentHead:SetPoint("TOPLEFT", 0, -128)
+  reagentHead:SetPoint("TOPLEFT", 0, -154)
   local reagentLines = {}
   for i, reagent in ipairs(Data.REAGENTS) do
     local fs = Theme.Text(right, 12, C.text)
-    fs:SetPoint("TOPLEFT", 0, -128 - i * 18)
+    fs:SetPoint("TOPLEFT", 0, -154 - i * 18)
+    fs:SetPoint("RIGHT", right, "RIGHT", 0, 0)
     reagentLines[i] = { fs = fs, reagent = reagent }
   end
 
-  section(page, L["Conjured stock"], -232)
-  local stock = Theme.Text(page, 12, C.text)
-  stock:SetPoint("TOPLEFT", 0, -250)
-  stock:SetPoint("RIGHT", page, "RIGHT", 0, 0)
+  local stockHead = W.Header(right, L["Conjured stock"])
+  stockHead:SetPoint("TOPLEFT", 0, -246)
+  local stock = Theme.Text(right, 12, C.text)
+  stock:SetPoint("TOPLEFT", 0, -264)
+  stock:SetPoint("RIGHT", right, "RIGHT", 0, 0)
   stock:SetWordWrap(true)
   stock:SetJustifyV("TOP")
+
+  section(page, L["Portal price by city (blank uses the portal price)"], -232)
+  local dests = {}
+  for i = 1, 6 do
+    local col, line = (i - 1) % 3, math.floor((i - 1) / 3)
+    local box = destEdit(page, col * 108, -252 - line * 30)
+    box:Hide()
+    box.label:Hide()
+    dests[i] = box
+  end
+  page.destKeys = {}
 
   local foot = CreateFrame("Frame", nil, page)
   foot:SetPoint("BOTTOMLEFT")
@@ -146,8 +185,28 @@ function ns.Pages.Services(page)
       end
       return ""
     end)
-    for i, key in ipairs({ "portal", "water", "food" }) do
-      if not prices[i].edit:HasFocus() then prices[i].edit:SetText(Money.Short(ns.settings.prices[key])) end
+    for i, key in ipairs({ "portal", "water", "food", "supplyMin" }) do
+      if not prices[i].edit:HasFocus() then prices[i].edit:SetText(Money.Short(ns.settings.prices[key] or 0)) end
+    end
+    local cities = {}
+    for _, spell in ipairs(ns.Spells.Portals()) do cities[#cities + 1] = spell.city end
+    if #cities == 0 then cities = Data.CitiesFor(ns.PlayerFaction() or "Alliance") end
+    local shown = 0
+    for _, city in ipairs(cities) do
+      if city.portal and shown < #dests then
+        shown = shown + 1
+        local box = dests[shown]
+        page.destKeys[box.label] = city.key
+        box.label:SetText(city.short)
+        box.label:Show()
+        box:Show()
+        local own = ns.settings.prices.dest[city.key]
+        if not box.edit:HasFocus() then box.edit:SetText(own and Money.Short(own) or "") end
+      end
+    end
+    for i = shown + 1, #dests do
+      dests[i]:Hide()
+      dests[i].label:Hide()
     end
     for _, line in ipairs(reagentLines) do
       local n = ns.ItemCount(line.reagent.item)
